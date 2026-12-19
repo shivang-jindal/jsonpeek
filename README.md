@@ -10,7 +10,7 @@ memory.
 
 - Zero dependencies. Node 24 runs the TypeScript directly.
 - Query with keys, indexes and wildcards: `a.b`, `a[0].b`, `[*].name`.
-- Explore: `--keys`, `--types`, `--length`, `--stats`.
+- Explore: `--keys`, `--types`, `--length`, `--stats`, `--paths`, `--limit`.
 - Stream: JSONL/NDJSON from a file or stdin, with no buffering.
 - Honest errors: invalid JSON reports the line and column; a missing path lists
   the available keys at the deepest valid node.
@@ -66,6 +66,8 @@ not contain the next segment; a failure is reported only when nothing matched.
 | `--types`   | type summary of the document (counts, total, max depth)              |
 | `--length`  | print the length of each match                                       |
 | `--stats`   | stream statistics: documents, matches, numeric min/max/avg, key frequency |
+| `--paths`   | print the path of each match instead of its value                    |
+| `--limit <n>` | print at most n matches per document                               |
 | `--compact` | print JSON on one line                                              |
 | `--raw`     | print strings without quotes                                        |
 | `--jsonl`   | treat input as JSONL/NDJSON (one document per line)                  |
@@ -97,6 +99,14 @@ $ jsonpeek sample.json nested.items[*].name
 "alpha"
 "beta"
 
+$ jsonpeek sample.json nested.items[*].name --paths
+nested.items[0].name
+nested.items[1].name
+nested.items[2].name
+
+$ jsonpeek sample.json 'nested.items[*]' --limit 1 --compact
+{"id":1,"name":"alpha","price":10}
+
 $ jsonpeek sample.json nested.meta --keys
 active: boolean
 owner: null
@@ -105,13 +115,13 @@ $ jsonpeek sample.json tags --length
 3
 
 $ jsonpeek sample.json --types
-object: 5
-array: 2
-string: 6
-number: 2
+object: 6
+array: 3
+string: 7
+number: 8
 boolean: 1
 null: 1
-total: 17
+total: 26
 max depth: 5
 
 $ jsonpeek sample.json nested.nope
@@ -184,7 +194,10 @@ this repository.
   retract what was already printed.
 - Multiple matches are printed one after another, not wrapped in an array.
 - `--keys`, `--types`, `--length` and `--stats` ignore `--compact`/`--raw`; those
-  formatting flags only affect the default query output.
+  formatting flags only affect the default query output. `--paths` replaces the
+  value in query output, so it also ignores `--compact`/`--raw`.
+- `--limit` caps matches per document; with `--stats` it caps what is counted
+  into the numbers, while `documents` and `missing` still cover every line.
 - No JSON5, comments or trailing commas.
 
 ## Development

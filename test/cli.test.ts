@@ -194,6 +194,40 @@ describe("jsonpeek cli", () => {
     assert.equal(result.stdout, "");
   });
 
+  it("prints match paths instead of values with --paths", () => {
+    const result = run([fixture("sample.json"), "nested.items[*].name", "--paths"]);
+    assert.equal(result.code, 0);
+    assert.equal(result.stdout, "nested.items[0].name\nnested.items[1].name\nnested.items[2].name\n");
+  });
+
+  it("caps matches per document with --limit", () => {
+    const result = run([fixture("sample.json"), "nested.items[*].id", "--limit", "2"]);
+    assert.equal(result.code, 0);
+    assert.equal(result.stdout, "1\n2\n");
+  });
+
+  it("applies --limit per document in a stream", () => {
+    const file = tempFile("many.jsonl", '{"n":[1,2,3]}\n{"n":[4,5,6]}\n');
+    const result = run([file, "n[*]", "--limit", "2", "--raw"]);
+    assert.equal(result.code, 0);
+    assert.equal(result.stdout, "1\n2\n4\n5\n");
+  });
+
+  it("prints streamed match paths with --paths", () => {
+    const file = tempFile("paths.jsonl", '{"n":[1,2]}\n{"n":[3]}\n');
+    const result = run([file, "n[*]", "--paths"]);
+    assert.equal(result.code, 0);
+    assert.equal(result.stdout, "n[0]\nn[1]\nn[0]\n");
+  });
+
+  it("rejects a bad --limit", () => {
+    for (const value of ["0", "-1", "many"]) {
+      const result = run([fixture("sample.json"), "--limit", value]);
+      assert.equal(result.code, 2, value);
+      assert.match(result.stderr, /--limit/, value);
+    }
+  });
+
   it("streams stats over JSONL", () => {
     const result = run([fixture("stats.jsonl"), "--stats"]);
     assert.equal(result.code, 0);

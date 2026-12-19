@@ -38,6 +38,8 @@ Options:
   --types        summarize value types in the document
   --length       print the length of each match
   --stats        stream statistics: documents, matches, numeric min/max/avg, key frequency
+  --paths        print the path of each match instead of its value
+  --limit <n>    print at most n matches per document
   --compact      print JSON on a single line
   --raw          print strings without quotes
   --jsonl        treat the input as JSONL/NDJSON (one document per line)
@@ -135,6 +137,15 @@ function resolveOrThrow(
   return result.matches;
 }
 
+/** Cap the matches of one document at --limit, when given. */
+function limitMatches(matches: Match[], limit: number | undefined): Match[] {
+  return limit !== undefined && matches.length > limit ? matches.slice(0, limit) : matches;
+}
+
+function formatPaths(matches: Match[]): string {
+  return matches.map((match) => match.path || "<root>").join("\n");
+}
+
 function rootOrMatches(document: JsonValue, segments: PathSegment[], path: string | undefined): Match[] {
   if (segments.length === 0) return [{ value: document, path: "" }];
   return resolveOrThrow(document, segments, path);
@@ -157,7 +168,7 @@ async function runDocument(
     } else {
       const result = resolvePath(document, segments);
       if (result.failure) stats.addMissing();
-      else for (const match of result.matches) stats.addMatch(match.value);
+      else for (const match of limitMatches(result.matches, options.limit)) stats.addMatch(match.value);
     }
     writeOut(`${stats.format()}\n`);
     return;
@@ -168,25 +179,33 @@ async function runDocument(
     if (segments.length === 0) {
       summarizeTypes(document, summary);
     } else {
-      for (const match of resolveOrThrow(document, segments, path)) summarizeTypes(match.value, summary);
+      for (const match of limitMatches(resolveOrThrow(document, segments, path), options.limit)) {
+        summarizeTypes(match.value, summary);
+      }
     }
     writeOut(`${formatTypeSummary(summary)}\n`);
     return;
   }
 
   if (options.keys) {
-    const output = formatKeys(rootOrMatches(document, segments, path));
+    const output = formatKeys(limitMatches(rootOrMatches(document, segments, path), options.limit));
     if (output !== "") writeOut(`${output}\n`);
     return;
   }
 
   if (options.length) {
-    for (const match of rootOrMatches(document, segments, path)) writeOut(`${lengthOf(match.value)}\n`);
+    for (const match of limitMatches(rootOrMatches(document, segments, path), options.limit)) {
+      writeOut(`${lengthOf(match.value)}\n`);
+    }
     return;
   }
 
-  const matches = rootOrMatches(document, segments, path);
-  if (matches.length > 0) writeOut(`${formatMatches(matches, options)}\n`);
+  const matches = limitMatches(rootOrMatches(document, segments, path), options.limit);
+  if (options.paths) {
+    if (matches.length > 0) writeOut(`${formatPaths(matches)}\n`);
+  } else if (matches.length > 0) {
+    writeOut(`${formatMatches(matches, options)}\n`);
+  }
 }
 
 async function runStream(
@@ -209,26 +228,39 @@ async function runStream(
       } else {
         const result = resolvePath(document, segments);
         if (result.failure) stats.addMissing();
-        else for (const match of result.matches) stats.addMatch(match.value);
+        else for (const match of limitMatches(result.matches, options.limit)) stats.addMatch(match.value);
       }
       return;
     }
 
     if (summary) {
       if (segments.length === 0) summarizeTypes(document, summary);
-      else for (const match of resolveOrThrow(document, segments, path, line)) summarizeTypes(match.value, summary);
+      else {
+        for (const match of limitMatches(resolveOrThrow(document, segments, path, line), options.limit)) {
+          summarizeTypes(match.value, summary);
+        }
+      }
       return;
     }
 
     if (schema) {
       if (segments.length === 0) schema.add(document);
-      else for (const match of resolveOrThrow(document, segments, path, line)) schema.add(match.value);
+      else {
+        for (const match of limitMatches(resolveOrThrow(document, segments, path, line), options.limit)) {
+          schema.add(match.value);
+        }
+      }
       return;
     }
 
-    const matches = segments.length === 0 ? [{ value: document, path: "" }] : resolveOrThrow(document, segments, path, line);
+    const matches = limitMatches(
+      segments.length === 0 ? [{ value: document, path: "" }] : resolveOrThrow(document, segments, path, line),
+      options.limit,
+    );
     if (options.length) {
       for (const match of matches) writeOut(`${lengthOf(match.value)}\n`);
+    } else if (options.paths) {
+      if (matches.length > 0) writeOut(`${formatPaths(matches)}\n`);
     } else if (matches.length > 0) {
       writeOut(`${formatMatches(matches, options)}\n`);
     }
