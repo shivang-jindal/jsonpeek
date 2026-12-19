@@ -1,0 +1,15 @@
+{
+  "name": "jsonpeek",
+  "version": 1,
+  "tags": ["json", "cli", "streaming"],
+  "nested": {
+    "count": 3,
+    "items": [
+      { "id": 1, "name": "alpha", "price": 10 },
+      { "id": 2, "name": "beta", "price": 20 },
+      { "id": 3, "name": "gamma", "price": 30 }
+    ],
+    "empty": [],
+    "meta": { "active": true, "owner": null }
+  }
+}

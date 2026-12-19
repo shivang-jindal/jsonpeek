@@ -1,0 +1,3 @@
+{"id":1,"name":"alpha","price":10,"tags":["a","b"]}
+{"id":2,"name":"beta","price":20,"tags":[]}
+{"id":3,"name":"gamma","price":null}
