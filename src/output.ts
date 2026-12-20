@@ -16,6 +16,77 @@ export function formatMatches(matches: Match[], options: FormatOptions): string 
   return matches.map((match) => formatValue(match.value, options)).join("\n");
 }
 
+/** A cell for CSV: scalars as text, null/undefined as empty, structures as JSON. */
+export function csvCell(value: JsonValue | undefined): string {
+  if (value === undefined || value === null) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value);
+}
+
+/** RFC 4180 quoting: only when the cell contains a comma, quote or line break. */
+export function csvEscape(cell: string): string {
+  return /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+}
+
+/**
+ * Turns matches into CSV rows. An array match expands to its elements, so
+ * `jsonpeek data.json users --csv` gives one row per user. Object keys become
+ * columns in first-appearance order; scalar rows use a "value" column.
+ *
+ * Rows are buffered because the header (the union of every key) is only known
+ * once every row has been seen - that also makes it work across a JSONL stream.
+ */
+export class CsvCollector {
+  private readonly rows: JsonValue[] = [];
+
+  addMatches(matches: Match[], limit?: number): void {
+    let added = 0;
+    const push = (row: JsonValue): boolean => {
+      if (limit !== undefined && added >= limit) return false;
+      this.rows.push(row);
+      added++;
+      return true;
+    };
+    for (const match of matches) {
+      if (Array.isArray(match.value)) {
+        for (const row of match.value) if (!push(row)) return;
+      } else if (!push(match.value)) {
+        return;
+      }
+    }
+  }
+
+  get size(): number {
+    return this.rows.length;
+  }
+
+  format(): string {
+    if (this.rows.length === 0) return "";
+    const columns: string[] = [];
+    let hasScalar = false;
+    for (const row of this.rows) {
+      if (isObject(row)) {
+        for (const key of Object.keys(row)) if (!columns.includes(key)) columns.push(key);
+      } else {
+        hasScalar = true;
+      }
+    }
+    if (hasScalar && !columns.includes("value")) columns.push("value");
+    if (columns.length === 0) return "";
+
+    const lines = [columns.map(csvEscape).join(",")];
+    for (const row of this.rows) {
+      const cells = columns.map((column) => {
+        if (isObject(row)) return csvEscape(csvCell(row[column]));
+        return column === "value" ? csvEscape(csvCell(row)) : "";
+      });
+      lines.push(cells.join(","));
+    }
+    return `${lines.join("\n")}\n`;
+  }
+}
+
 /** jq-compatible length: array/object entries, string characters, |number|, 0 for null. */
 export function lengthOf(value: JsonValue): number {
   if (Array.isArray(value)) return value.length;

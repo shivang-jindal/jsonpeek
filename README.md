@@ -10,7 +10,7 @@ memory.
 
 - Zero dependencies. Node 24 runs the TypeScript directly.
 - Query with keys, indexes and wildcards: `a.b`, `a[0].b`, `[*].name`.
-- Explore: `--keys`, `--types`, `--length`, `--stats`, `--paths`, `--limit`.
+- Explore: `--keys`, `--types`, `--length`, `--stats`, `--paths`, `--csv`, `--limit`.
 - Stream: JSONL/NDJSON from a file or stdin, with no buffering.
 - Honest errors: invalid JSON reports the line and column; a missing path lists
   the available keys at the deepest valid node.
@@ -67,7 +67,8 @@ not contain the next segment; a failure is reported only when nothing matched.
 | `--length`  | print the length of each match                                       |
 | `--stats`   | stream statistics: documents, matches, numeric min/max/avg, key frequency |
 | `--paths`   | print the path of each match instead of its value                    |
-| `--limit <n>` | print at most n matches per document                               |
+| `--csv`     | print matches as CSV rows (object keys become columns, arrays expand) |
+| `--limit <n>` | print at most n matches per document (rows with `--csv`)           |
 | `--compact` | print JSON on one line                                              |
 | `--raw`     | print strings without quotes                                        |
 | `--jsonl`   | treat input as JSONL/NDJSON (one document per line)                  |
@@ -75,6 +76,29 @@ not contain the next segment; a failure is reported only when nothing matched.
 | `-v, --version` | print the version                                              |
 
 Files ending in `.jsonl` or `.ndjson` are streamed as JSONL automatically.
+
+### CSV output
+
+`--csv` turns matches into spreadsheet rows, for piping into `column -s, -t`, a
+database import or a spreadsheet:
+
+```sh
+$ jsonpeek users.json 'users[*]' --csv
+id,name,city
+1,Ada,Berlin
+2,Bob,Paris
+```
+
+- An array match expands to one row per element, so `users` and `users[*]`
+  give the same rows.
+- Object keys become columns in first-appearance order; a row missing a key
+  gets an empty cell.
+- Scalar rows use a `value` column. Nested objects and arrays are JSON-encoded
+  in their cell.
+- Cells are quoted RFC 4180-style (comma, quote or line break). `null` and a
+  missing key both become an empty cell.
+- `--csv` cannot be combined with `--keys`, `--types`, `--length`, `--stats`,
+  `--paths`, `--raw` or `--compact`.
 
 ## Examples
 
@@ -198,6 +222,8 @@ this repository.
   value in query output, so it also ignores `--compact`/`--raw`.
 - `--limit` caps matches per document; with `--stats` it caps what is counted
   into the numbers, while `documents` and `missing` still cover every line.
+- `--csv` buffers its rows: the header is the union of every key, so it is only
+  known after the last row. Long JSONL streams cost memory in CSV mode.
 - No JSON5, comments or trailing commas.
 
 ## Development

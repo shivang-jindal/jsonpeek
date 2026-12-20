@@ -8,6 +8,7 @@ export interface Options {
   length: boolean;
   stats: boolean;
   paths: boolean;
+  csv: boolean;
   limit?: number;
   compact: boolean;
   raw: boolean;
@@ -16,7 +17,7 @@ export interface Options {
   version: boolean;
 }
 
-type BoolFlag = "keys" | "types" | "length" | "stats" | "paths" | "compact" | "raw" | "jsonl" | "help" | "version";
+type BoolFlag = "keys" | "types" | "length" | "stats" | "paths" | "csv" | "compact" | "raw" | "jsonl" | "help" | "version";
 
 const FLAGS: Record<string, BoolFlag> = {
   "--keys": "keys",
@@ -24,6 +25,7 @@ const FLAGS: Record<string, BoolFlag> = {
   "--length": "length",
   "--stats": "stats",
   "--paths": "paths",
+  "--csv": "csv",
   "--compact": "compact",
   "--raw": "raw",
   "--jsonl": "jsonl",
@@ -40,6 +42,7 @@ export function parseArgs(argv: string[]): Options {
     length: false,
     stats: false,
     paths: false,
+    csv: false,
     compact: false,
     raw: false,
     jsonl: false,

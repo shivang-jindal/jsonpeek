@@ -6,6 +6,7 @@ import { parseJsonDocument, type JsonValue } from "./json.ts";
 import { forEachJsonLine } from "./jsonl.ts";
 import { formatFailure, parsePath, resolvePath, type Match, type PathSegment } from "./path.ts";
 import {
+  CsvCollector,
   emptyTypeSummary,
   formatKeys,
   formatMatches,
@@ -39,7 +40,8 @@ Options:
   --length       print the length of each match
   --stats        stream statistics: documents, matches, numeric min/max/avg, key frequency
   --paths        print the path of each match instead of its value
-  --limit <n>    print at most n matches per document
+  --csv          print matches as CSV (object keys become columns, arrays expand)
+  --limit <n>    print at most n matches per document (rows with --csv)
   --compact      print JSON on a single line
   --raw          print strings without quotes
   --jsonl        treat the input as JSONL/NDJSON (one document per line)
@@ -89,6 +91,9 @@ async function run(options: Options): Promise<void> {
   const modes = [options.keys, options.types, options.length, options.stats].filter(Boolean).length;
   if (modes > 1) {
     throw new UsageError("choose only one of --keys, --types, --length, --stats");
+  }
+  if (options.csv && (options.keys || options.types || options.length || options.stats || options.paths || options.raw || options.compact)) {
+    throw new UsageError("--csv cannot be combined with --keys, --types, --length, --stats, --paths, --raw or --compact");
   }
 
   let file = options.file;
@@ -201,7 +206,12 @@ async function runDocument(
   }
 
   const matches = limitMatches(rootOrMatches(document, segments, path), options.limit);
-  if (options.paths) {
+  if (options.csv) {
+    const collector = new CsvCollector();
+    collector.addMatches(matches, options.limit);
+    const csv = collector.format();
+    if (csv !== "") writeOut(csv);
+  } else if (options.paths) {
     if (matches.length > 0) writeOut(`${formatPaths(matches)}\n`);
   } else if (matches.length > 0) {
     writeOut(`${formatMatches(matches, options)}\n`);
@@ -219,6 +229,7 @@ async function runStream(
   const stats = options.stats ? new StatsAccumulator() : undefined;
   const summary: TypeSummary | undefined = options.types ? emptyTypeSummary() : undefined;
   const schema = options.keys ? new KeySchema() : undefined;
+  const csv = options.csv ? new CsvCollector() : undefined;
 
   const documents = await forEachJsonLine(stream, label, (document, line) => {
     if (stats) {
@@ -259,6 +270,8 @@ async function runStream(
     );
     if (options.length) {
       for (const match of matches) writeOut(`${lengthOf(match.value)}\n`);
+    } else if (csv) {
+      csv.addMatches(matches, options.limit);
     } else if (options.paths) {
       if (matches.length > 0) writeOut(`${formatPaths(matches)}\n`);
     } else if (matches.length > 0) {
@@ -271,5 +284,9 @@ async function runStream(
   if (schema) {
     const output = schema.format();
     if (output !== "") writeOut(`${output}\n`);
+  }
+  if (csv) {
+    const output = csv.format();
+    if (output !== "") writeOut(output);
   }
 }
